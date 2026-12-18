@@ -4,6 +4,7 @@ This Module performs the SNP anaylsis and formatting of outputs
 
 import logging
 import os
+import numpy as np
 import sys
 import math
 from abc import ABC
@@ -136,7 +137,7 @@ class AutosomalDominantFormatter(EmbryoTableFormatter):
         embryo_risk_summary_df = embryo_risk_summary_df.apply(pd.to_numeric, errors='coerce').astype('Int64')
 
         summary_snps_table = self.create_table_html(
-            summary_df=embryo_risk_summary_df,
+            summary_df=embryo_risk_summary_df.T,
             table_identifier="summary_embryo_table",
             include_index=True,
             classes="table table-striped",
@@ -160,9 +161,10 @@ class AutosomalDominantFormatter(EmbryoTableFormatter):
 
         summary_embryo_by_region_df = replace_column_names(summary_embryo_by_region_df, human_readable_headings)
         summary_embryo_by_region_df = summary_embryo_by_region_df.apply(pd.to_numeric, errors='coerce').astype('Int64')
+        summary_embryo_by_region_df = summary_embryo_by_region_df.iloc[:-1]
 
         summary_embryo_by_region_table = self.create_table_html(
-            summary_df=summary_embryo_by_region_df,
+            summary_df=summary_embryo_by_region_df.T,
             table_identifier="risk_summary_per_region_table",
             include_index=True,
             classes="table table-striped",
@@ -226,7 +228,7 @@ class AutosomalRecessiveFormatter(EmbryoTableFormatter):
         summary_snps_df = summary_snps_df.apply(pd.to_numeric, errors='coerce').astype('Int64')
 
         summary_snps_table = self.create_table_html(
-            summary_df=summary_snps_df,
+            summary_df=summary_snps_df.T,
             table_identifier="summary_embryo_table",
             include_index=True,
             classes="table table-striped",
@@ -266,8 +268,9 @@ class AutosomalRecessiveFormatter(EmbryoTableFormatter):
 
         summary_embryo_by_region_df = replace_column_names(summary_embryo_by_region_df, human_readable_headings)
         summary_embryo_by_region_df = summary_embryo_by_region_df.apply(pd.to_numeric, errors='coerce').astype('Int64')
+        summary_embryo_by_region_df = summary_embryo_by_region_df.iloc[:-1]
         summary_embryo_by_region_table = self.create_table_html(
-            summary_df=summary_embryo_by_region_df,
+            summary_df=summary_embryo_by_region_df.T,
             table_identifier="risk_summary_per_region_table",
             include_index=True,
             classes="table table-striped",
@@ -292,7 +295,7 @@ class XLinkedFormatter(EmbryoTableFormatter):
         embryo_risk_summary_df = replace_column_names(embryo_risk_summary_df, human_readable_headings)
         embryo_risk_summary_df = embryo_risk_summary_df.apply(pd.to_numeric, errors='coerce').astype('Int64')
         summary_snps_table = self.create_table_html(
-            summary_df=embryo_risk_summary_df,
+            summary_df=embryo_risk_summary_df.T,
             table_identifier="summary_embryo_table",
             include_index=True,
             classes="table table-striped",
@@ -317,9 +320,10 @@ class XLinkedFormatter(EmbryoTableFormatter):
 
         summary_embryo_by_region_df = replace_column_names(summary_embryo_by_region_df, human_readable_headings)
         summary_embryo_by_region_df = summary_embryo_by_region_df.apply(pd.to_numeric, errors='coerce').astype('Int64')
+        summary_embryo_by_region_df = summary_embryo_by_region_df.iloc[:-1]
 
         summary_embryo_by_region_table = self.create_table_html(
-            summary_df=summary_embryo_by_region_df,
+            summary_df=summary_embryo_by_region_df.T,
             table_identifier="risk_summary_per_region_table",
             include_index=True,
             classes="table table-striped",
@@ -391,6 +395,11 @@ class SNPAnalysis:
             self.embryo_summary_df = SNPAnalysis.collate_embryo_results(self.snp_data.snp_df, self.embryos)
             # Create summary embryo results table across all embryos
             self.embryo_risk_summary_df = self.summarise_embryo_results(self.embryos, "risk_summary_df")
+            self.embryo_risk_summary_df = self.embryo_risk_summary_df.loc[
+                        ~self.embryo_risk_summary_df["embryo_risk_category"].isin(
+                            ["high_risk", "low_risk", "NoCall_in_trio", "NoCall_in_both"]
+                        )
+                    ].reset_index(drop=True)
             self.embryo_risk_summary_by_region_df = self.summarise_embryo_results(
                 self.embryos, "risk_summary_per_region_df"
             )
@@ -466,14 +475,11 @@ class SNPAnalysis:
 
     def calculate_qc_metrics(self) -> Styler:
         """
-        Calculates QC metrics based on the number of NoCalls per sample (measure of DNA quality)
-        and also the percentage of NoCalls per sample.
-
-        This method calculates QC metrics based on the number of NoCalls per sample which can be used as a metric of
-        DNA quality, and also calculates the percentage of NoCalls per sample.
+        Calculates QC metrics based on genotype counts and the
+        percentage of NoCalls per sample.
 
         Returns:
-            A DataFrame containing the calculated QC metrics.
+            A Styler containing the transposed QC metrics table.
         """
         samples = [
             self.family_data.male_partner,
@@ -483,44 +489,43 @@ class SNPAnalysis:
         ]
 
         qc_metrics = (
-            pd.DataFrame({sample: self.snp_data.snp_df[sample].value_counts() for sample in samples})
+            pd.DataFrame({
+                sample: self.snp_data.snp_df[sample].value_counts()
+                for sample in samples
+            })
             .reindex(["AA", "BB", "AB", "NoCall"])
             .fillna(0)
             .astype(int)
         )
 
-        qc_metrics = replace_column_names(qc_metrics, self.human_readable_headings)
-
-        # Calculate the percentage of NoCalls
-        summary_styler = (
-            qc_metrics.agg(
-                [
-                    "sum",
-                ]
-            )
-            .style.format(precision=2)
-            .relabel_index(
-                [
-                    "Total",
-                ]
-            )
+        qc_metrics = replace_column_names(
+            qc_metrics, self.human_readable_headings
         )
 
-        percentage_styler = (
-            (qc_metrics.loc["NoCall"] / qc_metrics.sum())
-            .to_frame()
-            .transpose()
-            .style.format("{:.2%}")
-            .relabel_index(
-                [
-                    "NoCall %",
-                ]
-            )
+        # Calculate total SNPs per sample
+        totals = qc_metrics.sum()
+
+        # Calculate NoCall percentages
+        percentages = qc_metrics.loc["NoCall"] / totals * 100
+
+        # Add total and percentage rows
+        qc_metrics.loc["Total"] = totals
+        qc_metrics.loc["NoCall %"] = percentages
+
+        # Transpose the QC metrics table
+        qc_metrics = qc_metrics.T
+
+        # Apply formatting
+        return qc_metrics.style.format(
+            {
+                "AA": "{:.0f}",
+                "BB": "{:.0f}",
+                "AB": "{:.0f}",
+                "NoCall": "{:.0f}",
+                "Total": "{:.0f}",
+                "NoCall %": "{:.2f}",
+            }
         )
-
-        qc_metrics = qc_metrics.style.format(precision=1).concat(summary_styler).concat(percentage_styler)
-
-        return qc_metrics
 
     def add_embryo(self, embryo_id):
         """
@@ -539,6 +544,7 @@ class SNPAnalysis:
             embryo_sex=self.embryo_sex_lookup[embryo_id],
             family_genetic_data=self.family_data,
             embryo_category_df=embryo_category_df,
+            snp_informative_summary=self.snp_data.informative_snps_summary
         )
 
     @staticmethod
@@ -704,6 +710,27 @@ class SNPAnalysis:
                 df_reset = df_reset.rename(columns={"level_1": "gene_distance"})
                 self.snp_data.informative_snps_summary = df_reset.set_index(["snp_risk_category_summary",
                                                                              "gene_distance"])
+        self.snp_data.informative_snps_summary["sufficiency"] = ""
+
+        mask = self.snp_data.informative_snps_summary.index.get_level_values("gene_distance").isin(
+            ["0-1MB_from_start", "0-1MB_from_end"]
+        )
+
+        if "snp_count" in self.snp_data.informative_snps_summary.columns:
+            # AD and AR
+            snp_count = self.snp_data.informative_snps_summary["snp_count"]
+        else:
+            # X-linked: combine female and male SNP counts
+            snp_count = (
+                self.snp_data.informative_snps_summary["snp_count_female_AB"]
+                + self.snp_data.informative_snps_summary["snp_count_male_AA_and_BB"]
+            )
+
+        self.snp_data.informative_snps_summary.loc[mask, "sufficiency"] = np.where(
+            snp_count.loc[mask] >= 10,
+            "sufficient",
+            "insufficient"
+        )
         self.report_data = ReportData(
             header_html=dict2html(self.family_data.report_header_info),
             mode_of_inheritance=str(self.family_data.mode_of_inheritance.value),

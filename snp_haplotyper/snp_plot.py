@@ -19,6 +19,7 @@ def plot_results(
     embryo_count_data_df,
     flanking_region_size,
     consanguineous,
+    snp_informative_summary
 ):
     """Plots SNP data
 
@@ -32,7 +33,9 @@ def plot_results(
     Returns:
 
     """
-
+    df = df.loc[
+            df["embryo_risk_category"] != "NoCall_in_trio"
+        ].copy()
     bp_flanking_region_size = int(flanking_region_size * 10**6)
 
     # Ensure that the gene start and end are integers
@@ -58,7 +61,7 @@ def plot_results(
             "low_risk": -2,
             "NoCall": -1,
             "uninformative": 0,
-            "NoCall_in_trio": 1.5,
+            #"NoCall_in_trio": 1.5,
             "miscall": 1,
             "ADO": 1,
             "NoCall_in_both": -1.5
@@ -95,7 +98,7 @@ def plot_results(
             "high_risk": 8,
             "low_risk": 8,
             "NoCall": 4,
-            "NoCall_in_trio": 4,
+            #"NoCall_in_trio": 4,
             "miscall": 1,
             "ADO": 1,
             "uninformative": 1,
@@ -122,7 +125,7 @@ def plot_results(
                 "miscall",
                 "ADO",
                 "NoCall",
-                "NoCall_in_trio",
+                #"NoCall_in_trio",
                 "uninformative",
                 "NoCall_in_both"
             ],
@@ -141,32 +144,34 @@ def plot_results(
     fig.add_vrect(
         x0=gene_start,
         x1=gene_end,
-        annotation_text="Gene",
+        annotation_text="ROI",
         annotation_position="outside top",
         fillcolor="blue",
         opacity=0.25,
         line_width=0,
     )
-    # add downstream line for flanking region lines
-    fig.add_vline(
-        x=gene_start - bp_flanking_region_size,
-        line_width=3,
-        line_dash="dash",
-        line_color="green",
-        annotation_text=f"{flanking_region_size}Mb from Gene Start",
-        annotation_position="left top",
-        annotation_textangle=90,
-    )
-    # add upstream line for flanking region lines
-    fig.add_vline(
-        x=gene_end + bp_flanking_region_size,
-        line_width=3,
-        line_dash="dash",
-        line_color="green",
-        annotation_text=f"{flanking_region_size}Mb from Gene End",
-        annotation_position="right top",
-        annotation_textangle=90,
-    )
+    # add downstream line for each MB till flanking region
+    for offset in range(1000000, bp_flanking_region_size + 1, 1000000):
+        fig.add_vline(
+            x=gene_start - offset,
+            line_width=3,
+            line_dash="dash",
+            line_color="green",
+            annotation_text=f"{offset // 1000000} Mb",
+            annotation_position="left top",
+            annotation_textangle=90,
+        )
+    # add upstream line for each MB till flanking region
+    for offset in range(1000000, bp_flanking_region_size + 1, 1000000):
+        fig.add_vline(
+            x=gene_end + offset,
+            line_width=1,
+            line_dash="dash",
+            line_color="green",
+            annotation_text=f"{offset // 1000000} Mb",
+            annotation_position="right top",
+            annotation_textangle=90,
+        )
     # Set reasonable axis size
     fig.update_xaxes(
         range=[
@@ -182,116 +187,193 @@ def plot_results(
         facet_row,
         annotation_name_high_risk,
         annotation_name_low_risk,
-        upstream_high_sum,
-        within_gene_high_sum,
-        downstream_high_sum,
-        upstream_low_sum,
-        within_gene_low_sum,
-        downstream_low_sum,
+        summary_df,
+        embryo_id,
         bp_flanking_region_size,
+        snp_informative_summary,
+        snp_inherited_from=None,
     ):
+
+        mb = 1000000
+
+        x_positions = []
+        high_risk_counts = []
+        low_risk_counts = []
+
+        def get_count(risk, position, distance):
+            if snp_inherited_from is None:
+                # AD and X-linked
+                numerator_key = (risk, position, distance)
+                denominator_key = (risk, distance)
+            else:
+                # AR
+                numerator_key = (risk, position, distance, snp_inherited_from)
+                denominator_key = (snp_inherited_from, risk, distance)
+
+            numerator = summary_df[embryo_id].loc[numerator_key]
+            # Select the appropriate denominator column
+            if mode_of_inheritance == InheritanceMode.X_LINKED:
+                if embryo_sex.value == "female":
+                    count_column = "snp_count_female_AB"
+                elif embryo_sex.value == "male":
+                    count_column = "snp_count_male_AA_and_BB"
+                else:
+                    raise ValueError(f"Unexpected embryo sex: {embryo_sex}")
+            else:
+                # AD and AR
+                count_column = "snp_count"
+
+            denominator = snp_informative_summary[count_column].loc[denominator_key]
+
+            return f"{numerator}/{denominator}"
+
+        # Upstream annotations
+        for offset in range(0, bp_flanking_region_size, mb):
+            start_mb = offset // mb
+            end_mb = start_mb + 1
+
+            gene_distance = f"{start_mb}-{end_mb}MB_from_start"
+
+            midpoint = (
+                offset + min(offset + mb, bp_flanking_region_size)
+            ) / 2
+
+            x_positions.append(gene_start - midpoint)
+
+            high_risk_counts.append(
+                get_count("high_risk", "upstream", gene_distance)
+            )
+            low_risk_counts.append(
+                get_count("low_risk", "upstream", gene_distance)
+            )
+
+        # Within-gene annotation
+        x_positions.append((gene_start + gene_end) / 2)
+
+        high_risk_counts.append(
+            get_count("high_risk", "within_gene", "within_gene")
+        )
+        low_risk_counts.append(
+            get_count("low_risk", "within_gene", "within_gene")
+        )
+
+        # Downstream annotations
+        for offset in range(0, bp_flanking_region_size, mb):
+            start_mb = offset // mb
+            end_mb = start_mb + 1
+
+            gene_distance = f"{start_mb}-{end_mb}MB_from_end"
+
+            midpoint = (
+                offset + min(offset + mb, bp_flanking_region_size)
+            ) / 2
+
+            x_positions.append(gene_end + midpoint)
+
+            high_risk_counts.append(
+                get_count("high_risk", "downstream", gene_distance)
+            )
+            low_risk_counts.append(
+                get_count("low_risk", "downstream", gene_distance)
+            )
+
+        # High-risk annotations
         fig.add_trace(
             go.Scatter(
                 name=annotation_name_high_risk,
-                x=[
-                    gene_start - (bp_flanking_region_size - 100000),  # nicely place the annotation text within the plot
-                    (gene_start + gene_end) / 2,
-                    gene_end + (bp_flanking_region_size - 100000),  # nicely place the annotation text within the plot
-                ],
-                y=[
-                    3,
-                    3,
-                    3,
-                ],
+                x=x_positions,
+                y=[3] * len(x_positions),
                 mode="text",
                 textfont_color="#e60e0e",
-                text=[
-                    upstream_high_sum,
-                    within_gene_high_sum,
-                    downstream_high_sum,
-                ],
+                text=high_risk_counts,
                 textposition="top center",
             ),
-            row=facet_row,  # The facet plot to anotate (1=bottom, 2=middle, 3=top)
+            row=facet_row,
             col=1,
         )
 
+        # Low-risk annotations
         fig.add_trace(
             go.Scatter(
                 name=annotation_name_low_risk,
-                x=[
-                    gene_start - (bp_flanking_region_size - 100000),  # nicely place the annotation text within the plot
-                    (gene_start + gene_end) / 2,
-                    gene_end + (bp_flanking_region_size - 100000),  # nicely place the annotation text within the plot
-                ],
-                y=[-3, -3, -3],
+                x=x_positions,
+                y=[-3] * len(x_positions),
                 mode="text",
                 textfont_color="#0ee60e",
-                text=[
-                    upstream_low_sum,
-                    within_gene_low_sum,
-                    downstream_low_sum,
-                ],
+                text=low_risk_counts,
                 textposition="bottom center",
             ),
-            row=facet_row,  # The facet plot to anotate (1=bottom, 2=middle, 3=top)
+            row=facet_row,
             col=1,
         )
 
-    if mode_of_inheritance == InheritanceMode.X_LINKED or mode_of_inheritance == InheritanceMode.AUTOSOMAL_DOMINANT:
-        summary_df = embryo_count_data_df.groupby(["embryo_risk_category", "snp_position"]).sum()
+    if mode_of_inheritance in (
+        InheritanceMode.X_LINKED,
+        InheritanceMode.AUTOSOMAL_DOMINANT,
+    ):
+        summary_df = embryo_count_data_df.groupby(
+            [
+                "embryo_risk_category",
+                "snp_position",
+                "gene_distance",
+            ]
+        ).sum()
+
         add_snp_count_annotation(
             1,
             "High_risk count",
             "Low_risk count",
-            summary_df.at[("high_risk", "upstream"), embryo_id],
-            summary_df.at[("high_risk", "within_gene"), embryo_id],
-            summary_df.at[("high_risk", "downstream"), embryo_id],
-            summary_df.at[("low_risk", "upstream"), embryo_id],
-            summary_df.at[("low_risk", "within_gene"), embryo_id],
-            summary_df.at[("low_risk", "downstream"), embryo_id],
+            summary_df,
+            embryo_id,
             bp_flanking_region_size,
+            snp_informative_summary
         )
-    # A faceted 3 plot figure is created for AR so that male and female SNPs can be separated out.
+
     elif mode_of_inheritance == InheritanceMode.AUTOSOMAL_RECESSIVE:
-        summary_df = embryo_count_data_df.groupby(["embryo_risk_category", "snp_position", "snp_inherited_from"]).sum()
-        add_snp_count_annotation(  # Male plot
+        summary_df = embryo_count_data_df.groupby(
+            [
+                "embryo_risk_category",
+                "snp_position",
+                "gene_distance",
+                "snp_inherited_from",
+            ]
+        ).sum()
+
+        # Male partner plot
+        add_snp_count_annotation(
             3,
             "High_risk count male",
             "Low_risk count male",
-            summary_df.at[("high_risk", "upstream", "male_partner"), embryo_id],
-            summary_df.at[("high_risk", "within_gene", "male_partner"), embryo_id],
-            summary_df.at[("high_risk", "downstream", "male_partner"), embryo_id],
-            summary_df.at[("low_risk", "upstream", "male_partner"), embryo_id],
-            summary_df.at[("low_risk", "within_gene", "male_partner"), embryo_id],
-            summary_df.at[("low_risk", "downstream", "male_partner"), embryo_id],
+            summary_df,
+            embryo_id,
             bp_flanking_region_size,
+            snp_informative_summary,
+            snp_inherited_from="male_partner",
         )
 
-        add_snp_count_annotation(  # female plot
+        # Female partner plot
+        add_snp_count_annotation(
             1,
             "High_risk count female",
             "Low_risk count female",
-            summary_df.at[("high_risk", "upstream", "female_partner"), embryo_id],
-            summary_df.at[("high_risk", "within_gene", "female_partner"), embryo_id],
-            summary_df.at[("high_risk", "downstream", "female_partner"), embryo_id],
-            summary_df.at[("low_risk", "upstream", "female_partner"), embryo_id],
-            summary_df.at[("low_risk", "within_gene", "female_partner"), embryo_id],
-            summary_df.at[("low_risk", "downstream", "female_partner"), embryo_id],
+            summary_df,
+            embryo_id,
             bp_flanking_region_size,
+            snp_informative_summary,
+            snp_inherited_from="female_partner",
         )
+
+        # Both partners plot
         if consanguineous:
-            add_snp_count_annotation(  # both partner plot
+            add_snp_count_annotation(
                 2,
                 "High_risk count both_partners",
                 "Low_risk count both_partners",
-                summary_df.at[("high_risk", "upstream", "both_partners"), embryo_id],
-                summary_df.at[("high_risk", "within_gene", "both_partners"), embryo_id],
-                summary_df.at[("high_risk", "downstream", "both_partners"), embryo_id],
-                summary_df.at[("low_risk", "upstream", "both_partners"), embryo_id],
-                summary_df.at[("low_risk", "within_gene", "both_partners"), embryo_id],
-                summary_df.at[("low_risk", "downstream", "both_partners"), embryo_id],
+                summary_df,
+                embryo_id,
                 bp_flanking_region_size,
+                snp_informative_summary,
+                snp_inherited_from="both_partners",
             )
 
     fig.update_yaxes(range=[-4, 4], showticklabels=False, automargin=True)

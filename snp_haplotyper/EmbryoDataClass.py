@@ -368,7 +368,7 @@ class AutosomalDominantRiskSummariser(EmbryoRiskSummariser):
 
         # Group by embryo_risk_category and snp_position and count occurrences
         grouped_df = (
-            embryo_category_df.groupby(["embryo_risk_category", "snp_position"]).size().reset_index(name=embryo_id)
+            embryo_category_df.groupby(["embryo_risk_category", "snp_position", "gene_distance"]).size().reset_index(name=embryo_id)
         )
 
         # Filter rows where embryo_risk_category is either 'high_risk' or 'low_risk'
@@ -451,6 +451,7 @@ class AutosomalRecessiveRiskSummariser(EmbryoRiskSummariser):
                     "snp_inherited_from",
                     "snp_position",
                     "embryo_risk_category",
+                    "gene_distance"
                 ]
             )
             .size()
@@ -518,7 +519,7 @@ class XLinkedRiskSummariser(EmbryoRiskSummariser):
         )
         # Group by embryo_risk_category and snp_position and count occurrences
         grouped_df = (
-            embryo_category_df.groupby(["embryo_risk_category", "snp_position"]).size().reset_index(name=embryo_id)
+            embryo_category_df.groupby(["embryo_risk_category", "snp_position", "gene_distance"]).size().reset_index(name=embryo_id)
         )
 
         # Filter rows where embryo_risk_category is either 'high_risk' or 'low_risk'
@@ -802,6 +803,7 @@ class EmbryoData:
                                           inheritance and consanguinity status.
         embryo_category_df (pd.DataFrame): A DataFrame containing SNP data for the embryo, which will be updated with
                                            risk categories based on allele categorization.
+        snp_informative_summary (pd.DataFrame): A DataFrame containing SNP risk summary from parents and ref
 
     Post-initialization attributes:
         mode_of_inheritance (InheritanceMode): The mode of inheritance determined from the family genetic data.
@@ -824,6 +826,7 @@ class EmbryoData:
     embryo_sex: Sex
     family_genetic_data: FamilyData
     embryo_category_df: pd.DataFrame
+    snp_informative_summary: pd.DataFrame
 
     def __post_init__(self):
         self.mode_of_inheritance: InheritanceMode = self.family_genetic_data.mode_of_inheritance
@@ -930,6 +933,7 @@ class EmbryoData:
             self.risk_summary_for_testing_df,
             self.family_genetic_data.flanking_region_size,
             self.consanguineous,
+            self.snp_informative_summary
         )
 
     def get_embryo_results(self):

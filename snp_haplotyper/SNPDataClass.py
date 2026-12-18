@@ -532,15 +532,7 @@ class AutosomalDominantSummary(BaseSummary):
             ["snp_risk_category_summary", "gene_distance"],
             ["high_risk", "low_risk"],
         )
-        snp_total = concise_df["snp_count"].sum()
-        totals = pd.DataFrame(
-            {"snp_count": [snp_total]},
-            index=pd.MultiIndex.from_tuples(
-                [("Total_SNPs", "")],
-                names=["gene_distance", "snp_risk_category_summary"],
-            ),
-        )
-        return pd.concat([concise_df, totals])
+        return concise_df
 
     def get_test_data(self, df: pd.DataFrame, consanguineous: bool):
         """
