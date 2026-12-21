@@ -165,7 +165,7 @@ def plot_results(
     for offset in range(1000000, bp_flanking_region_size + 1, 1000000):
         fig.add_vline(
             x=gene_end + offset,
-            line_width=1,
+            line_width=3,
             line_dash="dash",
             line_color="green",
             annotation_text=f"{offset // 1000000} Mb",

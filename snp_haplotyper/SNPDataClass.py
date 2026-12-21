@@ -572,7 +572,8 @@ class AutosomalRecessiveSummary(BaseSummary):
 
         # Remove 'uninformative' and 'unassigned' categories
         filtered_snps = df[
-            (df["snp_risk_category_summary"] != "uninformative") & (df["snp_inherited_from"] != "unassigned")
+            (df["snp_risk_category_summary"] != "uninformative")
+            & (df["snp_inherited_from"] != "unassigned")
         ]
 
         concise_df = (
@@ -594,25 +595,13 @@ class AutosomalRecessiveSummary(BaseSummary):
             .isin(valid_combinations)
         ]
 
-        # Set index back if needed
+        # Set index
         concise_df.set_index(
             ["snp_inherited_from", "snp_risk_category_summary", "gene_distance"],
             inplace=True,
         )
 
-        snp_total = concise_df["snp_count"].sum()
-        totals = pd.DataFrame(
-            {"snp_count": [snp_total]},
-            index=pd.MultiIndex.from_tuples(
-                [("Total_SNPs", "", "")],
-                names=[
-                    "snp_inherited_from",
-                    "snp_risk_category_summary",
-                    "gene_distance",
-                ],
-            ),
-        )
-        return pd.concat([concise_df, totals])
+        return concise_df
 
     def get_test_data(self, df: pd.DataFrame, consanguineous: bool):
         """
@@ -740,41 +729,29 @@ class XLinkedSummary(BaseSummary):
 
         AA_and_BB_df = AA_df + BB_df
 
-        summarised_snps_by_region = pd.concat([AB_df, AA_and_BB_df], axis=1, sort=False)
+        summarised_snps_by_region = pd.concat(
+            [AB_df, AA_and_BB_df], axis=1, sort=False
+        )
+
         summarised_snps_by_region.columns = [
             "snp_count_female_AB",
             "snp_count_male_AA_and_BB",
         ]
+
         summarised_snps_by_region.index.names = [
             "snp_risk_category_summary",
             "gene_distance",
         ]
 
-        # Filter rows where summarised_snps_by_region is either 'high_risk' or 'low_risk'
+        # Filter rows where summarised_snps_by_region is either
+        # 'high_risk' or 'low_risk'
         summarised_snps_by_region = summarised_snps_by_region[
-            summarised_snps_by_region.index.isin(["high_risk", "low_risk"], level=0)
+            summarised_snps_by_region.index.isin(
+                ["high_risk", "low_risk"], level=0
+            )
         ]
 
-        snp_count_female_AB_total = summarised_snps_by_region["snp_count_female_AB"].sum()
-        snp_count_male_AA_and_BB_total = int(
-            summarised_snps_by_region["snp_count_male_AA_and_BB"].sum() / 2
-        )  # Each SNP will be counted twice as it is present in both AA and BB but can
-        # can only be one or the other
-
-        totals = pd.DataFrame(
-            {
-                "snp_count_female_AB": [snp_count_female_AB_total],
-                "snp_count_male_AA_and_BB": [snp_count_male_AA_and_BB_total],
-            },
-            index=pd.MultiIndex.from_tuples(
-                [("Total_SNPs", "")],
-                names=[
-                    "snp_risk_category_summary",
-                    "gene_distance",
-                ],
-            ),
-        )
-        return pd.concat([summarised_snps_by_region, totals])
+        return summarised_snps_by_region
 
     def get_test_data(self, df: pd.DataFrame, consanguineous: bool):
         """
