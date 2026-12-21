@@ -3,214 +3,486 @@
 
 <head>
     <meta charset="utf-8" />
-    <title></title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>BASHer SNP Haplotyping Report</title>
+
     <!-- Bootstrap CSS -->
     <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
 
+    <!-- DataTables CSS -->
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.10.21/css/dataTables.bootstrap4.min.css">
 
+    <!-- Custom CSS -->
+    <style>
+        body {
+            width: 100%;
+            max-width: 100%;
+            padding: 15px;
+            box-sizing: border-box;
+            font-size: 16px;
+        }
+
+        /* Prevent tables from overflowing the page */
+        .table-responsive {
+            display: block;
+            width: 100%;
+            max-width: 100%;
+            overflow-x: auto;
+            margin-bottom: 20px;
+        }
+
+        table {
+            width: 100%;
+            max-width: 100%;
+            border-collapse: collapse;
+        }
+
+        /* General table headers */
+        table th {
+            white-space: normal !important;
+            overflow-wrap: anywhere;
+            word-wrap: break-word;
+            font-size: 14px;
+            text-align: center;
+            vertical-align: middle !important;
+        }
+
+        /* General table cells */
+        table td {
+            white-space: normal;
+            overflow-wrap: anywhere;
+            word-wrap: break-word;
+            font-size: 14px;
+            vertical-align: middle;
+        }
+
+        .table th,
+        .table td {
+            padding: 6px !important;
+        }
+
+        /* Embryo risk summary table */
+        #risk_summary_per_region_table {
+            width: 100% !important;
+            table-layout: fixed;
+        }
+
+        #risk_summary_per_region_table th {
+            font-size: 13px;
+            padding: 5px !important;
+        }
+
+        #risk_summary_per_region_table td {
+            font-size: 13px;
+            padding: 5px !important;
+            text-align: center;
+        }
+
+        /* Allow additional space for embryo IDs */
+        #risk_summary_per_region_table tbody th {
+            width: 120px;
+            text-align: left;
+        }
+
+        /* DataTables containers */
+        .dataTables_wrapper {
+            width: 100%;
+            max-width: 100%;
+        }
+
+        /* Search inputs */
+        #results_table_1 thead input {
+            width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
+            font-size: 13px;
+            padding: 4px;
+        }
+
+        /* Report headings */
+        h1 {
+            font-size: 28px;
+            margin-bottom: 20px;
+        }
+
+        h2 {
+            font-size: 22px;
+            margin-top: 25px;
+            margin-bottom: 15px;
+        }
+
+        @page {
+            size: A4 landscape;
+            margin: 10mm;
+        }
+
+        /* Printing and PDF generation */
+        @media print {
+            body {
+                padding: 0;
+                margin: 0;
+                font-size: 14px;
+            }
+
+            .table-responsive {
+                overflow: visible !important;
+            }
+
+            table {
+                width: 100% !important;
+                table-layout: fixed;
+            }
+
+            table th,
+            table td {
+                font-size: 13px !important;
+                padding: 4px !important;
+                white-space: normal !important;
+                overflow-wrap: anywhere;
+                word-break: break-word;
+            }
+
+            /* Only reduce font size for particularly wide tables */
+            #results_table_1 th,
+            #results_table_1 td,
+            #risk_summary_per_region_table th,
+            #risk_summary_per_region_table td {
+                font-size: 11px !important;
+                padding: 3px !important;
+            }
+
+            thead {
+                display: table-header-group;
+            }
+
+            tr {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            h2 {
+                break-after: avoid;
+                page-break-after: avoid;
+            }
+        }
+    </style>
 
     <!-- jQuery library -->
-    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js">
+    </script>
 
     <!-- Bootstrap JS -->
-    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
+    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js">
+    </script>
 
-    <!-- DataTables JS and DataTables Bootstrap integration JS -->
-    <script src="https://cdn.datatables.net/1.10.21/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.10.21/js/dataTables.bootstrap4.min.js"></script>
+    <!-- DataTables JS -->
+    <script src="https://cdn.datatables.net/1.10.21/js/jquery.dataTables.min.js">
+    </script>
+
+    <script src="https://cdn.datatables.net/1.10.21/js/dataTables.bootstrap4.min.js">
+    </script>
 
     <!-- Plotly library -->
-    <script src="https://cdn.plot.ly/plotly-2.26.0.min.js" charset="utf-8"></script>
+    <script src="https://cdn.plot.ly/plotly-2.26.0.min.js" charset="utf-8">
+    </script>
 
 </head>
 
 <body>
+
     <h1>BASHer SNP Haplotyping Report</h1>
+
     {{ warning }}
     {{ header_html }}
-    <table>
-        <tr>
-            <td><b>Mode of Inheritance:</b> {{mode_of_inheritance}} : {{consanguinity_flag}}</td>
-        </tr>
-        <tr>
-            <td><b>SNP Data File:</b> {{input_file}} </td>
-            <td><b>Report Date:</b> {{report_date}} </td>
-            <td><b>Basher Release:</b> {{basher_version}} </td>
-        </tr>
-        <tr>
-            <td><b>Gene:</b> {{gene_symbol}} </td>
-            <td> <b>Genomic Range:</b> Chr{{chromosome}}:{{gene_start}}-{{gene_end}} </td>
-            <td> <b>Genomic Build:</b> {{genome_build}} </td>
-        </tr>
-        <tr>
-            <td> <b>Male Partner:</b> {{male_partner}} </td>
-            <td> <b>Male Partner Status:</b> {{male_partner_status}} </td>
-        </tr>
-        <tr>
-            <td> <b>Female Partner:</b> {{female_partner}}</td>
-            <td> <b>Female Partner Status:</b> {{female_partner_status}} </td>
-        </tr>
-        <tr>
-            <td> <b>Reference:</b> {{reference}} </td>
-            <td> <b>Reference Status:</b> {{reference_status}} </td>
-            <td> <b>Reference
-                    Relationship:</b>
-                {{reference_relationship}} </td>
-        </tr>
-    </table>
+
+    <div class="table-responsive">
+        <table>
+            <tr>
+                <td>
+                    <b>Mode of Inheritance:</b>
+                    {{mode_of_inheritance}} : {{consanguinity_flag}}
+                </td>
+            </tr>
+            <tr>
+                <td><b>SNP Data File:</b> {{input_file}}</td>
+                <td><b>Report Date:</b> {{report_date}}</td>
+                <td><b>Basher Release:</b> {{basher_version}}</td>
+            </tr>
+            <tr>
+                <td><b>Gene:</b> {{gene_symbol}}</td>
+                <td>
+                    <b>Genomic Range:</b>
+                    Chr{{chromosome}}:{{gene_start}}-{{gene_end}}
+                </td>
+                <td><b>Genomic Build:</b> {{genome_build}}</td>
+            </tr>
+            <tr>
+                <td><b>Male Partner:</b> {{male_partner}}</td>
+                <td>
+                    <b>Male Partner Status:</b>
+                    {{male_partner_status}}
+                </td>
+            </tr>
+            <tr>
+                <td><b>Female Partner:</b> {{female_partner}}</td>
+                <td>
+                    <b>Female Partner Status:</b>
+                    {{female_partner_status}}
+                </td>
+            </tr>
+            <tr>
+                <td><b>Reference:</b> {{reference}}</td>
+                <td><b>Reference Status:</b> {{reference_status}}</td>
+                <td>
+                    <b>Reference Relationship:</b>
+                    {{reference_relationship}}
+                </td>
+            </tr>
+        </table>
+    </div>
 
 
-    <!-- *** Section 1 *** --->
+    <!-- Probe Classification Table -->
+
     <h2>Probe Classification Table</h2>
+
     {{ warning }}
-    <table>
-        <tbody>
-            <tr>
-                <td>Minimum Genomic Coordinate:</td>
-                <td><input type="text" id="min" name="min"></td>
-            </tr>
-            <tr>
-                <td>Maximum Genomic Coordinate:</td>
-                <td><input type="text" id="max" name="max"></td>
-            </tr>
-        </tbody>
-    </table>
-    {{ results_table_1 }}
+
+    <div class="table-responsive">
+        <table>
+            <tbody>
+                <tr>
+                    <td>Minimum Genomic Coordinate:</td>
+                    <td>
+                        <input type="text" id="min" name="min">
+                    </td>
+                </tr>
+                <tr>
+                    <td>Maximum Genomic Coordinate:</td>
+                    <td>
+                        <input type="text" id="max" name="max">
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="table-responsive">
+        {{ results_table_1 }}
+    </div>
+
+
+    <!-- NoCalls per Sample -->
 
     <h2>NoCalls per Sample</h2>
-    {{ warning }}
-    {{ qc_table }}
 
+    {{ warning }}
+
+    <div class="table-responsive">
+        {{ qc_table }}
+    </div>
+
+
+    <!-- Informative SNPs by region -->
 
     <h2>Informative SNPs by region</h2>
+
     {{ warning }}
-    {{ summary_snps_table }}
+
+    <div class="table-responsive">
+        {{ summary_snps_table }}
+    </div>
+
+
+    <!-- Embryo Alleles by Risk Category -->
 
     <h2>Embryo Alleles by Risk Category</h2>
+
     {{ warning }}
-    {{ summary_embryo_table }}
+
+    <div class="table-responsive">
+        {{ summary_embryo_table }}
+    </div>
+
+
+    <!-- Embryo Summary by Risk Category and SNP Position -->
 
     <h2>Embryo Summary by Risk Category and SNP Position</h2>
+
     {{ warning }}
-    {{ summary_embryo_by_region_table }}
+
+    <div class="table-responsive">
+        {{ summary_embryo_by_region_table }}
+    </div>
+
+
+    <!-- Plot Embryo Results -->
 
     <h2>Plot Embryo Results</h2>
+
     {{ warning }}
     {{ text_for_plots }}
-</body>
 
-<script>
-    $(document).ready(function () {
-        $('#results_table_1 thead tr')
-            .clone(true)
-            .addClass('filters')
-            .appendTo('#results_table_1 thead');
 
-        var table = $('#results_table_1').DataTable({
-            orderCellsTop: true,
-            fixedHeader: true,
-            initComplete: function () {
-                var api = this.api();
-                // For each column
-                api.columns().eq(0).each(function (colIdx) {
-                    // Set the header cell to contain the input element
-                    var cell = $('.filters th').eq(
-                        $(api.column(colIdx).header()).index()
-                    );
-                    var title = $(cell).text();
-                    $(cell).html('<input type="text" placeholder="' + title + '" />');
+    <!-- DataTables scripts -->
 
-                    // On every keypress in this input
-                    $('input', $('.filters th').eq($(api.column(colIdx).header()).index()))
-                        .off('keyup change')
-                        .on('keyup change', function (e) {
-                            e.stopPropagation();
-                            // Get the search value
-                            $(this).attr('title', $(this).val());
-                            var regexr = '({search})';
-                            var cursorPosition = this.selectionStart;
-                            // Search the column for that value
-                            api.column(colIdx).search(
-                                this.value != '' ? regexr.replace('{search}', '(((' + this.value + ')))') : '',
-                                this.value != '',
-                                this.value == ''
-                            ).draw();
+    <script>
+        $(document).ready(function () {
 
-                            $(this).focus()[0].setSelectionRange(cursorPosition, cursorPosition);
-                        });
-                });
-            }
-        });
+            $('#results_table_1 thead tr')
+                .clone(true)
+                .addClass('filters')
+                .appendTo('#results_table_1 thead');
 
-        // Custom filtering for min and max values
-        $.fn.dataTable.ext.search.push(
-            function (settings, data, dataIndex) {
-                var min = parseInt($('#min').val(), 10);
-                var max = parseInt($('#max').val(), 10);
-                var Position = parseFloat(data[3]) || 0; // use data for the Position column
+            var table = $('#results_table_1').DataTable({
+                orderCellsTop: true,
+                fixedHeader: true,
+                autoWidth: false,
 
-                if ((isNaN(min) && isNaN(max)) ||
-                    (isNaN(min) && Position <= max) ||
-                    (min <= Position && isNaN(max)) ||
-                    (min <= Position && Position <= max)) {
-                    return true;
+                initComplete: function () {
+                    var api = this.api();
+
+                    api.columns().eq(0).each(function (colIdx) {
+
+                        var cell = $('.filters th').eq(
+                            $(api.column(colIdx).header()).index()
+                        );
+
+                        var title = $(cell).text();
+
+                        $(cell).html(
+                            '<input type="text" placeholder="' +
+                            title + '" />'
+                        );
+
+                        $('input', cell)
+                            .off('keyup change')
+                            .on('keyup change', function (e) {
+
+                                e.stopPropagation();
+
+                                $(this).attr('title', $(this).val());
+
+                                var regexr = '({search})';
+                                var cursorPosition = this.selectionStart;
+
+                                api.column(colIdx).search(
+                                    this.value != ''
+                                        ? regexr.replace(
+                                            '{search}',
+                                            '(((' + this.value + ')))'
+                                        )
+                                        : '',
+                                    this.value != '',
+                                    this.value == ''
+                                ).draw();
+
+                                $(this).focus()[0].setSelectionRange(
+                                    cursorPosition,
+                                    cursorPosition
+                                );
+                            });
+                    });
                 }
-                return false;
-            }
-        );
+            });
 
-        // Event listener to the two range filtering inputs to redraw on input
-        $('#min, #max').keyup(function () {
-            table.draw();
+
+            // Custom filtering for genomic coordinates
+
+            $.fn.dataTable.ext.search.push(
+                function (settings, data, dataIndex) {
+
+                    // Apply filtering only to the probe table
+                    if (settings.nTable.id !== 'results_table_1') {
+                        return true;
+                    }
+
+                    var min = parseInt($('#min').val(), 10);
+                    var max = parseInt($('#max').val(), 10);
+                    var Position = parseFloat(data[3]) || 0;
+
+                    if (
+                        (isNaN(min) && isNaN(max)) ||
+                        (isNaN(min) && Position <= max) ||
+                        (min <= Position && isNaN(max)) ||
+                        (min <= Position && Position <= max)
+                    ) {
+                        return true;
+                    }
+
+                    return false;
+                }
+            );
+
+            $('#min, #max').keyup(function () {
+                table.draw();
+            });
+
         });
-    });
-
-</script>
+    </script>
 
 
-<script>
-    $(document).ready(function () {
-        $('#T_qc_table').DataTable({
-            paging: false,
-            ordering: false,
-            info: false,
-            searching: false,
-            initComplete: function () {
-                // Add Bootstrap border class to the table after DataTables has been initialized
-                $('#T_qc_table').addClass('table table-striped table-bordered border-dark');
-            }
+    <script>
+        $(document).ready(function () {
+
+            $('#T_qc_table').DataTable({
+                paging: false,
+                ordering: false,
+                info: false,
+                searching: false,
+                autoWidth: false,
+
+                initComplete: function () {
+                    $('#T_qc_table').addClass(
+                        'table table-striped table-bordered border-dark'
+                    );
+                }
+            });
+
         });
-    });
-</script>
+    </script>
 
-<script>
-    $(document).ready(function () {
-        $('#summary_snps_table').DataTable({
-            paging: false,
-            ordering: false,
-            info: false,
-            searching: false,
-            initComplete: function () {
-                // Add Bootstrap border class to the table after DataTables has been initialized
-                $('#summary_snps_table').addClass('table center');
-            }
-        });
-    });
-</script>
 
-<script>
-    $(document).ready(function () {
-        $('#summary_embryo_table').DataTable({
-            paging: false,
-            ordering: false,
-            info: false,
-            searching: false,
-            initComplete: function () {
-                // Add Bootstrap border class to the table after DataTables has been initialized
-                $('#summary_embryo_table').addClass('table table-striped table-bordered');
-            }
+    <script>
+        $(document).ready(function () {
+
+            $('#summary_snps_table').DataTable({
+                paging: false,
+                ordering: false,
+                info: false,
+                searching: false,
+                autoWidth: false,
+
+                initComplete: function () {
+                    $('#summary_snps_table').addClass('table center');
+                }
+            });
+
         });
-    });
-</script>
+    </script>
+
+
+    <script>
+        $(document).ready(function () {
+
+            $('#summary_embryo_table').DataTable({
+                paging: false,
+                ordering: false,
+                info: false,
+                searching: false,
+                autoWidth: false,
+
+                initComplete: function () {
+                    $('#summary_embryo_table').addClass(
+                        'table table-striped table-bordered'
+                    );
+                }
+            });
+
+        });
+    </script>
+
+</body>
 
 </html>
