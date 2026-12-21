@@ -14,6 +14,7 @@ from tests.functional.test_snp_filtering import (
     embryo_validation_data,
     setup_test_data,
     snp_validation_data,
+    disable_plotting,
 )
 
 timestr = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -87,7 +88,11 @@ def setup_test_data_from_excel(split_by_embryo=False, version=1):
 
 
 @pytest.mark.parametrize("name", setup_test_data_from_excel(False, version=1))
-def test_informative_snps_excel_v1(name, snp_validation_data):
+def test_informative_snps_excel_v1(
+    name,
+    snp_validation_data,
+    disable_plotting,
+):
     """
     Tests whether the Single Nucleotide Polymorphisms (SNPs) extracted from the provided excel files
     (version 1) are as expected by comparing them with the validation data.
@@ -134,7 +139,11 @@ def test_informative_snps_excel_v1(name, snp_validation_data):
     )
 
 @pytest.mark.parametrize("name", setup_test_data_from_excel(True, version=1))
-def test_embryo_categorization_excel_v1(name, embryo_validation_data):
+def test_embryo_categorization_excel_v1(
+    name,
+    embryo_validation_data,
+    disable_plotting,
+):
     """
     Tests the categorization of embryos based on the Single Nucleotide Polymorphisms (SNPs)
     data provided in the excel files (version 1).

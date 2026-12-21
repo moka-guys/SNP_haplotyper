@@ -448,6 +448,12 @@ def validate_embryo_results(
             "snp_count",
         ]
         test_df = test_df[test_df["embryo_risk_category"].isin(["high_risk", "low_risk"])]
+        # Aggregate SNP counts across gene distances
+        test_df = test_df.groupby(
+            ["embryo_risk_category", "snp_position"],
+            observed=True,
+            as_index=False,
+        )["snp_count"].sum()
         test_df.reset_index(drop=True, inplace=True)
 
         assert_frame_equal(test_df, AD_benchmark_df.reset_index(),  check_dtype=False, check_categorical=False)
@@ -496,15 +502,37 @@ def validate_embryo_results(
         )
 
         AR_benchmark_df = AR_benchmark_df.reset_index(drop=True)
-        test_df = test_df[test_df["embryo_risk_category"].isin(["high_risk", "low_risk"])]
+        test_df = test_df[
+            test_df["embryo_risk_category"].isin(
+                ["high_risk", "low_risk"]
+            )
+        ]
+
+        # Aggregate SNP counts across gene distances
+        test_df = test_df.groupby(
+            [
+                "snp_inherited_from",
+                "embryo_risk_category",
+                "snp_position",
+            ],
+            observed=True,
+            as_index=False,
+        )["snp_count"].sum()
+
+        test_df = test_df.sort_values(
+            by=[
+                "snp_inherited_from",
+                "embryo_risk_category",
+                "snp_position",
+            ]
+        )
+
         test_df.reset_index(drop=True, inplace=True)
-        test_df["snp_count"] = test_df["snp_count"].astype('int64')
+        test_df["snp_count"] = test_df["snp_count"].astype("int64")
 
         assert_frame_equal(test_df.astype(str), AR_benchmark_df.astype(str))
 
     elif mode == InheritanceMode.X_LINKED:
-        # Test contents of summary_snps_by_region dataframe which is used to make the summary_snps_table in the report
-        # We import the benchmark data as a DataFrame and compare it to the produced DataFrame
         XL_benchmark_df = dict_to_dataframe_XL_embryo(validation)
 
         test_df = embryo_count_data_df[
@@ -513,13 +541,31 @@ def validate_embryo_results(
                 "snp_position",
                 f"{embryo_id}.rhchp",
             ]
-        ]
+        ].copy()
 
         test_df.columns = [
             "embryo_risk_category",
             "snp_position",
             "snp_count",
         ]
-        test_df = test_df[test_df["embryo_risk_category"].isin(["high_risk", "low_risk"])]
+        test_df = test_df[
+            test_df["embryo_risk_category"].isin(
+                ["high_risk", "low_risk"]
+            )
+        ]
+
+        # Aggregate SNP counts across gene distances
+        test_df = test_df.groupby(
+            ["embryo_risk_category", "snp_position"],
+            observed=True,
+            as_index=False,
+        )["snp_count"].sum()
+
         test_df.reset_index(drop=True, inplace=True)
-        assert_frame_equal(test_df, XL_benchmark_df.reset_index(), check_dtype=False, check_categorical=False)
+
+        assert_frame_equal(
+            test_df,
+            XL_benchmark_df.reset_index(),
+            check_dtype=False,
+            check_categorical=False,
+        )

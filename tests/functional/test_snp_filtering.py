@@ -7,6 +7,8 @@ import json
 from validate_output import validate_snp_results, validate_embryo_results
 from EnumDataClasses import InheritanceMode, Relationship, Status, FlankingRegions
 from datetime import datetime
+import plotly.graph_objects as go
+import EmbryoDataClass
 
 timestr = datetime.now().strftime("%Y%m%d-%H%M%S")
 
@@ -185,9 +187,22 @@ def embryo_validation_data():
 cached_results = {}
 
 
+@pytest.fixture
+def disable_plotting(monkeypatch):
+    monkeypatch.setattr(
+        EmbryoDataClass,
+        "plot_results",
+        lambda *args, **kwargs: go.Figure(),
+    )
+
 @pytest.mark.parametrize("name", setup_test_data(False))
-def test_informative_snps(name, snp_validation_data):
+def test_informative_snps(
+    name,
+    snp_validation_data,
+    disable_plotting,
+):
     args = setup_test_data()
+
     (
         mode_of_inheritance,
         sample_id,
@@ -197,20 +212,9 @@ def test_informative_snps(name, snp_validation_data):
         html_string,
         pdf_string,
     ) = main(args[name])
-
-    # Store results in a dictionary so that they can be accessed by the embryo categorization test
-    cached_results[sample_id] = {
-        "informative_snps_by_region": informative_snps_by_region,
-        "embryo_snps_by_region": embryo_snps_by_region,
-        "mode_of_inheritance": mode_of_inheritance,
-        "number_snps_imported": number_snps_imported,
-    }
-
     validate_snp_results(
         mode_of_inheritance,
-        sample_id.replace("_precase", "").replace(
-            "_with_embryo", ""
-        ),  # Remove any suffixes from the sample_id which will not be present in the validation data
+        sample_id.replace("_precase", "").replace("_with_embryo", ""),
         number_snps_imported,
         informative_snps_by_region,
         embryo_snps_by_region,
@@ -220,7 +224,11 @@ def test_informative_snps(name, snp_validation_data):
 
 
 @pytest.mark.parametrize("name", setup_test_data(True))
-def test_embryo_categorization(name, embryo_validation_data):
+def test_embryo_categorization(
+    name,
+    embryo_validation_data,
+    disable_plotting,
+):
     args = setup_test_data()
     embryo_id = name.rsplit("_", 1)[1]
     name = name.rsplit("_", 1)[0]
